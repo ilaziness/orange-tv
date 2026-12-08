@@ -182,6 +182,66 @@ window.__ORANGE_TV_CONFIG__ = {
 
 源码打包前也可在 `web/.env.production` 设置 `VITE_API_BASE_URL` 再执行 `make pack`。
 
+### discover（Next.js SSR 用户端）
+
+`apps/discover` 是与 Vite `client` 平级的收录友好用户端，产物为 **Node standalone**（不是纯静态目录）。当前 `make pack` **未**自动打入 discover；需单独构建与运行。
+
+```bash
+cd web
+npm run build:discover
+# 生产启动（在 apps/discover 或 standalone 输出目录）
+API_ORIGIN=http://127.0.0.1:8080 npm run start -w @orange-tv/discover
+```
+
+环境变量：
+
+| 变量 | 用途 |
+| ---- | ---- |
+| `API_ORIGIN` | **SSR 必填**后端绝对 origin（服务端不能读浏览器 `config.js`） |
+| `DEV_PROXY_TARGET` | 开发时 Next rewrites / 默认回退后端 |
+| `NEXT_PUBLIC_API_BASE_URL` | 浏览器构建期 API origin（可选） |
+| `public/config.js` | 浏览器运行时 `apiBaseUrl`（与 SPA 相同约定） |
+
+nginx 示例（页面反代 Next，API 与 robots/sitemap/llms 仍打 Go）：
+
+```nginx
+upstream orange_tv_discover {
+    server 127.0.0.1:3000;
+}
+
+server {
+    listen 82;
+    server_name _;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /robots.txt { proxy_pass http://127.0.0.1:8080; }
+    location = /llms.txt { proxy_pass http://127.0.0.1:8080; }
+    location = /sitemap.xml { proxy_pass http://127.0.0.1:8080; }
+    location /sitemaps/ { proxy_pass http://127.0.0.1:8080; }
+
+    location / {
+        proxy_pass http://orange_tv_discover;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+```
+
+按页渲染：首页/片库/详情等需收录页 SSR；登录、用户中心、播放等无收录页 CSR（`noindex`）。详见 [`web/AGENTS.md`](../web/AGENTS.md)。
+
 ### 3. 启动
 
 **方式一：裸机运行**
