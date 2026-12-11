@@ -13,11 +13,14 @@
 #   MYSQL_ROOT_PASSWORD             — MySQL root 密码
 #   JWT_SECRET                      — JWT 签名密钥（生产环境必填，至少 32 字节）
 #   HTTP_PORT / ADMIN_PORT / MYSQL_PORT — 端口映射
-#   AUTO_MIGRATE                    — 是否在启动前自动迁移（true/false，默认 true）
+#   DISCOVER_PORT                   — Discover 宿主机端口，需配合 --profile discover
+#   AUTO_MIGRATE                    — 启动前是否自动迁移（默认 true）
 #
-# 访问地址（默认端口，可通过 .env 修改）：
+# 访问地址：
 #   用户端：http://<host>:80
 #   管理端：http://<host>:81
+#   Discover（默认不启动）：docker compose --profile discover up -d --build
+#   然后访问 http://<host>:82 ，说明见 README 文末。
 
 services:
   # Orange TV 应用（后端 + 前端 + nginx 一体化镜像）
@@ -28,8 +31,8 @@ services:
     container_name: orange-tv
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-80}:80"   # 用户端
-      - "${ADMIN_PORT:-81}:81"  # 管理端
+      - "${HTTP_PORT:-80}:80"       # 用户端 SPA
+      - "${ADMIN_PORT:-81}:81"      # 管理端
     environment:
       - TZ=Asia/Shanghai
       - CONFIG_FILE=/app/configs/config.prod.yaml
@@ -58,9 +61,33 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Discover：服务端渲染用户端，便于搜索引擎收录。默认不启动。
+  # 启用：docker compose --profile discover up -d --build
+  discover:
+    profiles: ["discover"]
+    build:
+      context: .
+      dockerfile: Dockerfile.discover
+    container_name: orange-tv-discover
+    restart: unless-stopped
+    ports:
+      - "${DISCOVER_PORT:-82}:80"
+    environment:
+      - TZ=Asia/Shanghai
+      - API_ORIGIN=http://app:8080
+    depends_on:
+      - app
+    networks:
+      - orange-tv-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # MySQL 数据库
   mysql:
-    image: mysql:8.0
+    image: mysql:9
     container_name: orange-tv-mysql
     restart: unless-stopped
     environment:

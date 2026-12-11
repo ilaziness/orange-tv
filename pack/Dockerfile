@@ -1,5 +1,6 @@
 # Orange TV 一体化镜像 Dockerfile（基于 pack 产物构建）
 # 镜像内含：后端二进制 + 前端静态资源 + nginx，单容器即可对外服务。
+# Discover 用户端不在此镜像内，见 Dockerfile.discover（默认不启动）。
 #
 # pack 产物同时包含 linux 与 windows 二进制，Docker 镜像仅使用 linux 二进制。
 #

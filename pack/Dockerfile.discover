@@ -1,0 +1,31 @@
+# Orange TV Discover 用户端镜像（Next.js，服务端渲染）。
+# 与一体化 app 镜像分开构建，默认不随 docker compose 启动。
+#
+# 启用：docker compose --profile discover up -d --build
+# 访问 http://<host>:82（端口由 DISCOVER_PORT 控制）。
+#
+# 单独构建：
+#   docker build -f Dockerfile.discover -t orange-tv-discover:1.0.0 .
+
+FROM node:26-alpine
+
+RUN apk add --no-cache nginx ca-certificates tzdata && \
+    cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone
+
+COPY web/discover              /app/web/discover
+COPY nginx/discover.conf       /etc/nginx/http.d/default.conf
+COPY discover-start.sh         /app/discover-start.sh
+COPY discover-entrypoint.sh    /discover-entrypoint.sh
+RUN chmod +x /app/discover-start.sh /discover-entrypoint.sh
+
+WORKDIR /app
+
+# 容器内 nginx 监听 80，Next 只监听 127.0.0.1:3000
+EXPOSE 80
+
+ENV API_ORIGIN=http://app:8080
+ENV PORT=3000
+ENV DISCOVER_BIND=127.0.0.1
+
+ENTRYPOINT ["/discover-entrypoint.sh"]

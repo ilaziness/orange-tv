@@ -128,9 +128,9 @@ curl http://localhost:8080/version
 
 ## 一键打包（make pack）
 
-`make pack` 会构建前端（client + admin）与后端二进制，并组装出一个自包含的发布目录 `build/<版本号>/`，内含运行服务所需的全部资源，修改配置后即可直接启动。
+`make pack` 会构建前端（client + admin + discover）与后端二进制，并组装出一个自包含的发布目录 `build/<版本号>/`，内含运行服务所需的全部资源，修改配置后即可直接启动。
 
-正式发布版本以 Makefile 的 `VERSION` 为准：打包时会**永久写入** `web/package.json`、`web/apps/admin`、`web/apps/client`、`web/packages/shared` 的 `version` 字段（失败不回滚），再构建前端，使管理端展示的版本与 Go 二进制一致。仅执行 `npm run build` / `npm run build:admin` **不会**同步该版本号。
+正式发布版本以 Makefile 的 `VERSION` 为准：打包时会**永久写入** `web/package.json`、`web/apps/admin`、`web/apps/client`、`web/apps/discover`、`web/packages/shared` 的 `version` 字段（失败不回滚），再构建前端，使管理端展示的版本与 Go 二进制一致。仅执行 `npm run build` / `npm run build:admin` **不会**同步该版本号。
 
 ### 1. 执行打包
 
@@ -146,101 +146,62 @@ make pack VERSION=1.2.0 PACK_GOOS=darwin PACK_GOARCH=arm64
 
 ```
 build/1.0.0/
-├── orange-tv              # 后端二进制
-├── configs/               # 配置文件
-│   ├── config.yaml        # 默认/示例配置（开发用）
-│   └── config.prod.yaml   # 生产环境配置（裸机与 Docker 共用，可通过环境变量覆盖）
-├── migrations/            # 数据库迁移脚本
+├── orange-tv                  # 后端二进制（linux/amd64）
+├── orange-tv.exe              # 后端二进制（windows/amd64）
+├── configs/
+│   └── config.prod.yaml       # 生产配置
+├── migrations/                # 数据库迁移脚本
 ├── web/
-│   ├── client/            # 用户端前端（含 config.js）
-│   └── admin/             # 管理端前端（含 config.js）
-├── nginx/nginx.conf       # nginx 示例配置（用户端 80 / 管理端 81）
-├── Dockerfile             # 一体化镜像构建文件
-├── docker-compose.yml     # 一键 Docker Compose（应用 + MySQL）
-├── docker-entrypoint.sh   # 容器入口脚本
-└── README.md              # 发布包说明
+│   ├── client/                # 用户端
+│   ├── admin/                 # 管理端
+│   └── discover/              # 可选，便于搜索引擎收录
+├── nginx/
+│   ├── nginx.conf             # 用户端 80 / 管理端 81
+│   ├── discover.conf          # Discover 容器内部使用
+│   └── discover-bare.conf     # 裸机启用 Discover 时一并加载
+├── .env.example
+├── Dockerfile                 # 一体化镜像（不含 Discover）
+├── Dockerfile.discover        # Discover 镜像（默认不启动）
+├── docker-compose.yml         # 应用 + MySQL。Discover 需 --profile discover
+├── docker-entrypoint.sh
+├── discover-entrypoint.sh
+├── discover-start.sh
+├── discover-start.cmd
+├── ad_qq.png                  # 技术支持 QQ 二维码
+└── README.md
 ```
 
 ### 前端 API 地址（可选）
 
-默认走同源 `/api`（nginx 反代），一般不用改。
+默认请求本站的 `/api`，一般不用改。
 
-若需指向独立后端，编辑发布目录中的：
+前端和后端不在同一地址时，编辑发布目录中的：
 
 ```text
 web/client/config.js
 web/admin/config.js
+web/discover/public/config.js
 ```
 
 ```js
 window.__ORANGE_TV_CONFIG__ = {
-  apiBaseUrl: 'https://api.example.com', // 只填 origin，不要带 /api
+  apiBaseUrl: 'https://api.example.com', // 不要带 /api
 }
 ```
 
-保存后刷新即可，无需重新打包。留空则同源。请限制这两个文件的写权限。
+保存后刷新即可。留空表示仍用本站。
 
 源码打包前也可在 `web/.env.production` 设置 `VITE_API_BASE_URL` 再执行 `make pack`。
 
-### discover（Next.js SSR 用户端）
+### Discover（可选，便于搜索引擎收录）
 
-`apps/discover` 是与 Vite `client` 平级的收录友好用户端，产物为 **Node standalone**（不是纯静态目录）。当前 `make pack` **未**自动打入 discover；需单独构建与运行。
+默认不启动。在发布目录执行：
 
 ```bash
-cd web
-npm run build:discover
-# 生产启动（在 apps/discover 或 standalone 输出目录）
-API_ORIGIN=http://127.0.0.1:8080 npm run start -w @orange-tv/discover
+docker compose --profile discover up -d --build
 ```
 
-环境变量：
-
-| 变量 | 用途 |
-| ---- | ---- |
-| `API_ORIGIN` | **SSR 必填**后端绝对 origin（服务端不能读浏览器 `config.js`） |
-| `DEV_PROXY_TARGET` | 开发时 Next rewrites / 默认回退后端 |
-| `NEXT_PUBLIC_API_BASE_URL` | 浏览器构建期 API origin（可选） |
-| `public/config.js` | 浏览器运行时 `apiBaseUrl`（与 SPA 相同约定） |
-
-nginx 示例（页面反代 Next，API 与 robots/sitemap/llms 仍打 Go）：
-
-```nginx
-upstream orange_tv_discover {
-    server 127.0.0.1:3000;
-}
-
-server {
-    listen 82;
-    server_name _;
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    location = /robots.txt { proxy_pass http://127.0.0.1:8080; }
-    location = /llms.txt { proxy_pass http://127.0.0.1:8080; }
-    location = /sitemap.xml { proxy_pass http://127.0.0.1:8080; }
-    location /sitemaps/ { proxy_pass http://127.0.0.1:8080; }
-
-    location / {
-        proxy_pass http://orange_tv_discover;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-    }
-}
-```
-
-按页渲染：首页/片库/详情等需收录页 SSR；登录、用户中心、播放等无收录页 CSR（`noindex`）。详见 [`web/AGENTS.md`](../web/AGENTS.md)。
+打开 `http://<host>:82`。裸机步骤见发布包 `README.md` 文末。
 
 ### 3. 启动
 
@@ -251,7 +212,8 @@ cd build/1.0.0
 # 修改 configs/config.prod.yaml 中的数据库连接等信息（或通过环境变量覆盖）
 ./orange-tv migrate up -c configs/config.prod.yaml
 ./orange-tv serve -c configs/config.prod.yaml
-# 用 nginx 托管前端：参考 nginx/nginx.conf，调整静态资源路径后 reload
+# 用 nginx 托管前端：参考 nginx/nginx.conf，把网站目录改成实际路径后 reload
+# Discover 见发布包 README 文末
 ```
 
 **方式二：Docker Compose 一键启动（推荐）**
@@ -263,13 +225,10 @@ docker compose up -d
 docker compose exec app /app/orange-tv migrate up -c /app/configs/config.prod.yaml
 ```
 
-- 用户端访问：`http://<host>:80`
-- 管理端访问：`http://<host>:81`
-- Docker 容器内后端监听 `127.0.0.1:8080`，由同容器 nginx 反代，无需对外暴露
-
-> **SEO 约定文件**：用户端 nginx 须将 `/robots.txt`、`/llms.txt`、`/sitemap.xml`、`/sitemaps/` 反代到后端，否则会落到 SPA 的 `index.html`。`pack/nginx.conf` 已包含这些 location；自建 nginx 请一并拷贝。
->
-> **PWA**：用户端支持「添加到主屏幕」与 App Shell 离线（不缓存片源）。安装需 **HTTPS**（localhost 除外）。自建 nginx 须将 `/sw.js`、`/workbox-*.js` 设为 `Cache-Control: no-cache`，并为 `/manifest.webmanifest` 提供 `application/manifest+json`（`pack/nginx.conf` 已包含）。`config.js` 不会被 PWA 预缓存，改完刷新即可。详见证发布包 `pack/README.md`「用户端 PWA」。
+- 用户端：`http://<host>:80`
+- 管理端：`http://<host>:81`
+- Discover：默认不启动。启用后为 `http://<host>:82`
+- 8080 是后端端口，不用对外开放
 
 ### 4. 相关 Makefile 目标
 

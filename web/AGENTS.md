@@ -23,7 +23,7 @@ Orange TV 前端为 monorepo，使用 workspaces 管理。
 ```text
 web/
 ├── apps/client     # 用户端 SPA（端口 5173）
-├── apps/discover   # 用户端 SSR（端口 3000，收录友好）
+├── apps/discover   # Discover 用户端（Next.js，端口 3000，服务端渲染）
 ├── apps/admin      # 管理端（端口 5174）
 └── packages/shared # 共享类型与 API 工具
 ```
@@ -33,7 +33,7 @@ web/
 | 应用 | 包名 | 定位 |
 | ---- | ---- | ---- |
 | client | `@orange-tv/client` | Vite SPA 用户端（含 PWA） |
-| discover | `@orange-tv/discover` | Next.js SSR 用户端；按页选择 SSR/CSR，偏收录场景 |
+| discover | `@orange-tv/discover` | Discover 用户端；公开页在服务端渲染，登录和播放等页在浏览器渲染 |
 | admin | `@orange-tv/admin` | 管理端 SPA |
 
 开发服务器将 `/api` 代理到后端（client/admin：`VITE_DEV_PROXY_TARGET`；discover：`DEV_PROXY_TARGET` / Next rewrites，默认 `http://127.0.0.1:8080`）。
@@ -50,16 +50,16 @@ API 前缀：
 | 开发切换后端（SPA） | 改 `web/.env.development` 的 `VITE_DEV_PROXY_TARGET`，或设 `VITE_API_BASE_URL` 直连 |
 | 开发切换后端（discover） | 改 `apps/discover/.env.development` 的 `API_ORIGIN` / `DEV_PROXY_TARGET`；浏览器侧可用 `NEXT_PUBLIC_API_BASE_URL` 或 `public/config.js` |
 | 打包前写死生产 API | SPA：改 `web/.env.production` 的 `VITE_API_BASE_URL`；discover：构建/运行时设 `API_ORIGIN`（SSR 必填绝对 origin） |
-| 打包后改 API | 编辑产物 `web/client/config.js`、`web/admin/config.js`、`web/discover/config.js`（若部署了静态 public）的 `apiBaseUrl` |
+| 打包后改 API | 编辑产物 `web/client/config.js`、`web/admin/config.js`、`web/discover/public/config.js` 的 `apiBaseUrl` |
 
 优先级（浏览器）：运行时 `config.js` > 构建时 env > 同源相对路径。只填 origin，不要带 `/api`。  
 **discover SSR**：服务端不能依赖 `config.js`，必须配置 `API_ORIGIN`（或 `NEXT_PUBLIC_API_BASE_URL`）为后端绝对地址。
 
 ### discover 按页渲染策略
 
-原则：有收录需求才 SSR 出 HTML/元数据；无收录需求用 CSR / 混合，不强行全站 SSR。
+原则：公开页才在服务端输出 HTML 和元数据；登录、播放等页在浏览器渲染，不把整站都做成服务端渲染。
 
-| 路由 | 收录 | 渲染 |
+| 路由 | 公开页 | 渲染 |
 | ---- | ---- | ---- |
 | `/`、`/videos`、`/video/[id]` | 是 | SSR + metadata（详情含 JSON-LD） |
 | `/live`、`/livetv` | 可 | SSR 壳 + Client 交互 |

@@ -52,4 +52,4 @@ client / admin 共用 `web/` 下的 env 文件（见 `.env.example`）。
 
 只填 **origin**（如 `https://api.example.com`），不要带 `/api`。留空则同源。非法或带 path 的值会在控制台警告并回退。
 
-发布包对应文件：`web/client/config.js`、`web/admin/config.js`（请限制写权限）。本地覆盖可用 `.env.*.local`。
+发布包对应文件：`web/client/config.js`、`web/admin/config.js`、`web/discover/public/config.js`（请限制写权限）。discover 的服务端渲染读 `API_ORIGIN`，不读 `config.js`。本地覆盖可用 `.env.*.local`。

@@ -19,6 +19,7 @@ const files = [
   'web/package.json',
   'web/apps/admin/package.json',
   'web/apps/client/package.json',
+  'web/apps/discover/package.json',
   'web/packages/shared/package.json',
 ]
 

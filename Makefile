@@ -169,13 +169,13 @@ swagger-clean:
 
 ## pack: Build frontend + backend and assemble a self-contained release directory at build/$(VERSION)
 ##        生成 Linux (orange-tv) 与 Windows (orange-tv.exe) 两种后端二进制，
-##        前端构建产物、配置、迁移脚本、Docker 部署文件一并打包。
+##        前端构建产物（client、admin、discover standalone）、配置、迁移脚本、Docker 部署文件一并打包。
 ##        正式发布版本以本目标的 VERSION 为准：会永久写入 web 各 package.json（失败不回滚），
 ##        再构建前端；仅执行 npm run build / npm run build:admin 不会同步该版本号。
 pack:
 	@echo "==> [1/5] Cleaning pack directory $(PACK_DIR)..."
 	@rm -rf $(PACK_DIR)
-	@mkdir -p $(PACK_DIR)/configs $(PACK_DIR)/migrations $(PACK_DIR)/web/client $(PACK_DIR)/web/admin $(PACK_DIR)/nginx
+	@mkdir -p $(PACK_DIR)/configs $(PACK_DIR)/migrations $(PACK_DIR)/web/client $(PACK_DIR)/web/admin $(PACK_DIR)/web/discover $(PACK_DIR)/nginx
 	@echo "==> [2/5] Building backend for linux/amd64..."
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GOBUILD) $(LDFLAGS) \
 		-o $(PACK_DIR)/$(APP_NAME) $(MAIN_PATH)
@@ -190,13 +190,25 @@ pack:
 	@cp -r migrations/.          $(PACK_DIR)/migrations/
 	@cp -r web/apps/client/dist/. $(PACK_DIR)/web/client/
 	@cp -r web/apps/admin/dist/.  $(PACK_DIR)/web/admin/
+	@cp -r web/apps/discover/.next/standalone/apps/discover/. $(PACK_DIR)/web/discover/
+	@cp -r web/apps/discover/.next/standalone/node_modules $(PACK_DIR)/web/discover/node_modules
+	@mkdir -p $(PACK_DIR)/web/discover/.next $(PACK_DIR)/web/discover/public
+	@cp -r web/apps/discover/.next/static $(PACK_DIR)/web/discover/.next/static
+	@cp -r web/apps/discover/public/. $(PACK_DIR)/web/discover/public/
 	@cp $(PACK_DIR_TEMPLATE)/nginx.conf          $(PACK_DIR)/nginx/nginx.conf
+	@cp $(PACK_DIR_TEMPLATE)/discover.nginx.conf $(PACK_DIR)/nginx/discover.conf
+	@cp $(PACK_DIR_TEMPLATE)/discover-bare.nginx.conf $(PACK_DIR)/nginx/discover-bare.conf
 	@cp $(PACK_DIR_TEMPLATE)/Dockerfile          $(PACK_DIR)/Dockerfile
+	@cp $(PACK_DIR_TEMPLATE)/Dockerfile.discover $(PACK_DIR)/Dockerfile.discover
 	@cp $(PACK_DIR_TEMPLATE)/docker-entrypoint.sh $(PACK_DIR)/docker-entrypoint.sh
+	@cp $(PACK_DIR_TEMPLATE)/discover-entrypoint.sh $(PACK_DIR)/discover-entrypoint.sh
 	@cp $(PACK_DIR_TEMPLATE)/docker-compose.yml  $(PACK_DIR)/docker-compose.yml
 	@cp $(PACK_DIR_TEMPLATE)/.env.example        $(PACK_DIR)/.env.example
+	@cp $(PACK_DIR_TEMPLATE)/discover-start.sh   $(PACK_DIR)/discover-start.sh
+	@cp $(PACK_DIR_TEMPLATE)/discover-start.cmd  $(PACK_DIR)/discover-start.cmd
 	@cp $(PACK_DIR_TEMPLATE)/README.md           $(PACK_DIR)/README.md
-	@chmod +x $(PACK_DIR)/docker-entrypoint.sh
+	@cp $(PACK_DIR_TEMPLATE)/ad_qq.png           $(PACK_DIR)/ad_qq.png
+	@chmod +x $(PACK_DIR)/docker-entrypoint.sh $(PACK_DIR)/discover-entrypoint.sh $(PACK_DIR)/discover-start.sh
 	@echo ""
 	@echo "================================================"
 	@echo "  Pack complete: $(PACK_DIR)"
@@ -205,6 +217,9 @@ pack:
 	@echo "  Binaries:"
 	@echo "    $(PACK_DIR)/$(APP_NAME)      (linux/amd64)"
 	@echo "    $(PACK_DIR)/$(APP_NAME).exe  (windows/amd64)"
+	@echo ""
+	@echo "  Discover (optional image, start with: docker compose --profile discover up -d --build):"
+	@echo "    $(PACK_DIR)/Dockerfile.discover"
 	@echo ""
 	@echo "  Docker Compose (includes MySQL, auto-migrates on start):"
 	@echo "    cd $(PACK_DIR) && docker compose up -d"

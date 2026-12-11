@@ -8,6 +8,10 @@ const proxyTarget = process.env.API_ORIGIN || process.env.DEV_PROXY_TARGET || 'h
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Monorepo lockfile lives in `web/`. Standalone is emitted under
+  // `.next/standalone/apps/discover/`; `make pack` flattens that next to
+  // `node_modules` so the release dir is a normal Next.js app.
+  outputFileTracingRoot: path.join(appDir, '../..'),
   cacheComponents: true,
   partialPrefetching: true,
   // Dev browser may open via 127.0.0.1 while Next binds as localhost.

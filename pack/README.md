@@ -1,31 +1,41 @@
 # Orange TV 发布包
 
-## 目录结构
+技术支持 QQ：
 
-```shell
+![技术支持 QQ](ad_qq.png)
+
+## 目录
+
+```text
 .
-├── orange-tv                  # 后端二进制（linux/amd64）
-├── orange-tv.exe              # 后端二进制（windows/amd64）
-├── configs/                   # 配置文件
-│   └── config.prod.yaml       # 生产环境配置（裸机与 Docker 共用，可通过环境变量覆盖）
-├── migrations/                # 数据库迁移脚本
+├── orange-tv                  # 后端（Linux）
+├── orange-tv.exe              # 后端（Windows）
+├── configs/
+│   └── config.prod.yaml       # 配置文件
+├── migrations/                # 数据库迁移
 ├── web/
-│   ├── client/                # 用户端前端构建产物（含 config.js、PWA：sw.js / workbox-*.js / manifest.webmanifest）
-│   └── admin/                 # 管理端前端构建产物（含 config.js；无 PWA）
+│   ├── client/                # 用户端
+│   ├── admin/                 # 管理端
+│   └── discover/              # 可选，便于搜索引擎收录
 ├── nginx/
-│   └── nginx.conf             # nginx 示例配置（用户端 80 / 管理端 81）
-├── .env.example               # Docker Compose 环境变量示例
-├── Dockerfile                 # 一体化镜像构建文件（后端 + 前端 + nginx）
-├── docker-compose.yml         # 一键 Docker Compose（应用 + MySQL）
-├── docker-entrypoint.sh       # 容器入口脚本（自动迁移 + 启动后端 + nginx）
+│   ├── nginx.conf             # 用户端 80、管理端 81
+│   ├── discover.conf          # Discover 容器使用，不用改
+│   └── discover-bare.conf     # 裸机启用 Discover 时，和 nginx.conf 一起用
+├── .env.example               # Docker 环境变量示例
+├── Dockerfile
+├── Dockerfile.discover
+├── docker-compose.yml
+├── docker-entrypoint.sh
+├── discover-entrypoint.sh
+├── discover-start.sh          # 裸机启动 Discover（Linux / macOS）
+├── discover-start.cmd         # 裸机启动 Discover（Windows）
+├── ad_qq.png                  # 技术支持 QQ 二维码
 └── README.md
 ```
 
-## 前端 API 地址（可选）
+## 改前端的后端地址
 
-默认走同源 `/api`（nginx 反代到后端），一般不用改。
-
-若前端与后端不同源，编辑发布包里的：
+默认请求本站的 `/api`，一般不用改。前端和后端不在同一地址时，编辑：
 
 ```text
 web/client/config.js
@@ -34,114 +44,75 @@ web/admin/config.js
 
 ```js
 window.__ORANGE_TV_CONFIG__ = {
-  apiBaseUrl: 'https://api.example.com', // 只填 origin，不要带 /api
+  apiBaseUrl: 'https://api.example.com', // 不要带 /api
 }
 ```
 
-保存后刷新浏览器即可，无需重新打包。留空则继续同源。请限制这两个文件的写权限。
+保存后刷新页面。留空表示仍用本站。
 
-用户端 PWA **不会**把 `config.js` 打进预缓存；改完刷新即可，不必清除站点数据或 Service Worker。
+## 添加到主屏幕
 
-## 用户端 PWA
+只有用户端可以添加到主屏幕。手机上安装需要 HTTPS。站点更新后，用户点「刷新」才会换成新版本。
 
-仅 **用户端**（`web/client`）支持「添加到主屏幕」与 App Shell 离线；管理端不加 PWA。
+## 方式一：Docker Compose（推荐）
 
-| 项 | 说明 |
-| ---- | ---- |
-| 安装条件 | 需 **HTTPS**（或 localhost）。仅 `http://<host>:80` 时浏览器通常**不会**给出安装提示 |
-| 离线能力 | 可打开站点框架/壳；列表、播放、直播仍需网络，**不**缓存片源 |
-| 必备静态文件 | `sw.js`、`workbox-*.js`、`manifest.webmanifest`、以及 `pwa-*.png` / `apple-touch-icon.png`（随构建产物一起发布，勿漏拷） |
-| nginx | 示例 [`nginx/nginx.conf`](nginx.conf) 已为 `/sw.js`、`/workbox-*.js` 设置 `Cache-Control: no-cache`，并为 `/manifest.webmanifest` 设置 `application/manifest+json`。自建或改过配置时请保留，否则 SW 可能无法更新 |
-| Docker / 裸机 HTTP | 默认 80/81 为 HTTP，站点可正常浏览；若要真机安装 PWA，请在前置反代/CDN 终止 TLS，或自行给用户端 server 配 SSL（示例配置未内置证书） |
-| 发版后 | 用户再次打开时可能出现「有新版本，点刷新生效」提示；点刷新后才会切换到新壳，避免播放中被强制打断 |
-
-## 方式一：Docker Compose 一键部署（推荐）
-
-> 前置条件：服务器已安装 Docker 和 Docker Compose（Docker 20.10+）。
-
-使用 `docker-compose.yml` 一键启动应用（后端 + 前端 + nginx）和 MySQL 数据库。
+服务器需要已安装 Docker。
 
 ```sh
-# 1. 复制环境变量示例文件并按需修改
 cp .env.example .env
-#    可配置的变量：
-#      DB_USER, DB_PASSWORD, DB_NAME  — 数据库账号（同步注入 MySQL 和 app）
-#      MYSQL_ROOT_PASSWORD            — MySQL root 密码
-#      JWT_SECRET                     — JWT 签名密钥（生产环境必填，至少 32 字节）
-#      HTTP_PORT, ADMIN_PORT, MYSQL_PORT — 端口映射
-#      AUTO_MIGRATE                   — 是否自动迁移（true/false，默认 true）
+# 按需修改数据库账号、JWT_SECRET、端口
 
-# 2. 启动所有服务（首次启动会自动创建数据库并执行迁移）
 docker compose up -d
-
-# 3. 等待 app 容器启动完成，查看日志确认无报错
 docker compose logs -f app
+```
 
-# 4. 创建管理员账号（见下方「初始化管理员账号」章节），否则无法登录管理端
+首次启动会自动建库并迁移。然后按下面「管理员账号」创建账号。
 
+- 用户端：`http://<host>:80`
+- 管理端：`http://<host>:81`
+
+需要搜索引擎收录时，见文末「Discover」。
+
+```sh
 # 停止
 docker compose down
 
-# 停止并删除数据卷（清空数据库，慎用）
-docker compose down -v
+# 启用过 Discover 时，用这条才能一起停掉
+docker compose --profile discover down
+
+# 停止并清空数据库
+docker compose --profile discover down -v
 ```
 
-app 容器启动时会自动执行数据库迁移（`AUTO_MIGRATE=true`），无需手动运行 migrate 命令。
+## 方式二：裸机（Linux）
 
-启动后（将 `<host>` 替换为服务器 IP，本机访问用 `localhost`）：
-
-- 用户端：`http://<host>:80`（默认，可通过 `HTTP_PORT` 修改）
-- 管理端：`http://<host>:81`（默认，可通过 `ADMIN_PORT` 修改）
-
-> 默认映射为 HTTP。需要用户端 PWA「添加到主屏幕」时，请在外层提供 HTTPS（反代/CDN），或自行扩展 nginx SSL；详见上方「用户端 PWA」。
-
-## 方式二：裸机运行（Linux）
-
-1. 修改配置：编辑 `configs/config.prod.yaml`，确认数据库连接等信息正确（或通过环境变量覆盖）。
-
-2. 执行数据库迁移：
+1. 编辑 `configs/config.prod.yaml`，填好数据库。
+2. 迁移并启动：
 
    ```sh
    ./orange-tv migrate up -c configs/config.prod.yaml
-   ```
-
-3. 启动后端：
-
-   ```sh
    ./orange-tv serve -c configs/config.prod.yaml
    ```
 
-4. 用 nginx 托管前端（参考 `nginx/nginx.conf`）：
-   - 将 `nginx.conf` 拷贝/软链到 nginx 配置目录（如 `/etc/nginx/conf.d/`）
-   - 确认静态资源路径与配置一致（默认指向本目录下的 `web/client` 与 `web/admin`，请按实际部署路径调整）
-   - 用户端须将 `/robots.txt`、`/llms.txt`、`/sitemap.xml`、`/sitemaps/` 反代到后端（示例配置已包含），否则会落到 SPA
-   - 用户端 PWA 相关 location（`/sw.js`、`/workbox-*.js`、`/manifest.webmanifest`）示例已包含；安装与 HTTPS 要求见上方「用户端 PWA」
-   - SEO 的「公开站点根地址」应填用户端对外域名（如 `https://example.com`，对应 80/443），不要填管理端 81 端口
-   - reload nginx：`nginx -s reload`
+3. 把 `nginx/nginx.conf` 放到 nginx 的配置目录（如 `/etc/nginx/conf.d/`），把里面的网站目录改成 `web/client`、`web/admin` 的实际路径，然后 `nginx -s reload`。
 
-## 方式三：裸机运行（Windows）
+在管理后台「公开站点根地址」填用户端对外网址，例如 `https://example.com`。
 
-1. 修改配置：编辑 `configs\config.prod.yaml`，确认数据库连接等信息正确。
+## 方式三：裸机（Windows）
 
-2. 执行数据库迁移：
+1. 编辑 `configs\config.prod.yaml`，填好数据库。
+2. 迁移并启动：
 
    ```sh
    orange-tv.exe migrate up -c configs\config.prod.yaml
-   ```
-
-3. 启动后端：
-
-   ```sh
    orange-tv.exe serve -c configs\config.prod.yaml
    ```
 
-4. 用 IIS 或其他 Web 服务器托管 `web\client` 与 `web\admin` 下的前端静态资源，将 `/api` 反向代理到 `http://127.0.0.1:8080`。
-   同时将 `/robots.txt`、`/llms.txt`、`/sitemap.xml`、`/sitemaps/` 反代到后端，否则这些 SEO 约定文件会落到 SPA。
-   若启用用户端 PWA：需 HTTPS；对 `/sw.js`、`/workbox-*.js` 禁用长期缓存；为 `manifest.webmanifest` 配置 MIME `application/manifest+json`（可参考 `nginx/nginx.conf`）。详见上方「用户端 PWA」。
+3. 用 IIS 或其他 Web 服务器托管 `web\client` 和 `web\admin`，把 `/api` 转到 `http://127.0.0.1:8080`。`robots.txt`、`sitemap.xml` 也转到后端。可参考 `nginx\nginx.conf`。
 
-## 方式四：Docker 单独构建（可选）
+## 方式四：不用 Compose，单独构建镜像
 
-如不使用 docker-compose，也可单独构建一体化镜像（需自行准备 MySQL）：
+自己准备 MySQL 时：
 
 ```sh
 docker build -t orange-tv:1.0.0 .
@@ -153,56 +124,79 @@ docker run -d -p 80:80 -p 81:81 \
   orange-tv:1.0.0
 ```
 
-如需自定义配置，挂载配置目录覆盖：
+要换成自己的配置文件时，加上 `-v $(pwd)/configs:/app/configs`。
+
+## 管理员账号
+
+迁移完成后创建管理员，才能登录管理端。用户名 3–50 个字符，密码 6–72 个字符，邮箱可选。
 
 ```sh
-docker run -d -p 80:80 -p 81:81 \
-  -v $(pwd)/configs:/app/configs \
-  -e CONFIG_FILE=/app/configs/config.prod.yaml \
-  -e JWT_SECRET=<your-jwt-secret-at-least-32-bytes> \
-  orange-tv:1.0.0
-```
-
-## 初始化管理员账号
-
-服务启动且数据库迁移完成后，需要创建一个超级管理员账号才能登录管理端。`admin create` 命令会创建一个 `super_admin` 角色的启用账号。
-
-**参数：**
-
-- `--username`（必填，3-50 字符）
-- `--password`（必填，6-72 字符）
-- `--email`（可选）
-
-> 下面的命令中请将 `your_password` 替换为你自己的密码。
-
-### Docker Compose
-
-```sh
+# Docker
 docker compose exec app /app/orange-tv admin create --username admin --password your_password --email admin@example.com
-```
 
-### 裸机（Linux）
-
-```sh
+# Linux
 ./orange-tv admin create --username admin --password your_password --email admin@example.com -c configs/config.prod.yaml
-```
 
-### 裸机（Windows）
-
-```sh
+# Windows
 orange-tv.exe admin create --username admin --password your_password --email admin@example.com -c configs\config.prod.yaml
 ```
 
-创建成功后输出类似 `Created super_admin: id=1 username=admin`，即可用该账号登录管理端 `http://<host>:81`。
+成功后即可用该账号登录 `http://<host>:81`。
 
 ## 访问地址
 
 | 端口 | 用途 |
 | ---- | ---- |
-| 80   | 用户端（nginx） |
-| 81   | 管理端（nginx） |
-| 8080 | 后端 HTTP（容器内 / nginx 反代，无需对外暴露） |
+| 80   | 用户端 |
+| 81   | 管理端 |
+| 8080 | 后端，不用对外开放 |
 
-## 项目源码
+## 源码
 
 [github.com/ilaziness/orange-tv](https://github.com/ilaziness/orange-tv)
+
+## Discover（可选，便于搜索引擎收录）
+
+80 端口的用户端不方便搜索引擎收录正文。需要收录时再启用 Discover，内容和用户端是同一套站点。
+
+### Docker
+
+在 `.env` 里可改 `DISCOVER_PORT`（默认 82），然后：
+
+```sh
+docker compose --profile discover up -d --build
+```
+
+打开 `http://<host>:82`。
+
+```sh
+# 只停 Discover，站点继续运行
+docker compose --profile discover stop discover
+
+# 和整站一起停
+docker compose --profile discover down
+```
+
+### 裸机
+
+本机需要 Node.js 20 或更高。后端启动后，另开一个终端：
+
+```sh
+# Linux / macOS
+./discover-start.sh
+
+# Windows
+discover-start.cmd
+```
+
+关掉这个窗口，Discover 就停。放后台：
+
+```sh
+nohup ./discover-start.sh >/var/log/orange-tv-discover.log 2>&1 &
+```
+
+把 `nginx/discover-bare.conf` 和 `nginx/nginx.conf` 放在同一配置目录，然后 `nginx -s reload`。页面在 82 端口。
+
+管理后台「公开站点根地址」填 Discover 的对外网址，例如 `https://example.com`。
+
+换后端地址时，编辑 `web/discover/public/config.js`，写法和上面的 `config.js` 一样。
