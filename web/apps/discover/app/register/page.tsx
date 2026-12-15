@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { isValidEmail, sanitizeEmailInput } from '@orange-tv/shared'
 import { AlertCircleIcon } from 'lucide-react'
-import { CaptchaInput } from '@/components/auth/CaptchaInput'
+import { CaptchaChallengeDialog } from '@/components/auth/CaptchaChallengeDialog'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -25,17 +25,15 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [nickname, setNickname] = useState('')
-  const [captchaId, setCaptchaId] = useState('')
-  const [captcha, setCaptcha] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const captchaRefreshRef = useRef<(() => void) | null>(null)
+  const [captchaOpen, setCaptchaOpen] = useState(false)
 
   useEffect(() => {
     if (ready && token) router.replace('/')
   }, [ready, router, token])
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setError('')
     const em = email.trim()
@@ -58,22 +56,35 @@ export default function RegisterPage() {
       setError('昵称长度应为3-15位')
       return
     }
-    if (!captchaId || captcha.trim().length < 4) {
-      setError('请输入验证码')
-      return
-    }
-    setSubmitting(true)
-    ensureClientApiOrigin()
-    try {
-      await clientApi.register(em, pwd, captchaId, captcha.trim(), nick || undefined)
-      router.push('/login')
-    } catch (err) {
-      setError(errorMessage(err))
-      captchaRefreshRef.current?.()
-    } finally {
-      setSubmitting(false)
-    }
+    setCaptchaOpen(true)
   }
+
+  const loadChallenge = useCallback(async () => {
+    ensureClientApiOrigin()
+    const res = await clientApi.captcha('register')
+    if (!res.data?.id) throw new Error('验证码加载失败')
+    return res.data
+  }, [])
+
+  const onCaptchaCompleted = useCallback(
+    async (captchaId: string, captcha: string) => {
+      setSubmitting(true)
+      setError('')
+      ensureClientApiOrigin()
+      try {
+        const em = email.trim()
+        const pwd = password.trim()
+        const nick = nickname.trim()
+        await clientApi.register(em, pwd, captchaId, captcha, nick || undefined)
+        router.push('/login')
+      } catch (err) {
+        setError(errorMessage(err))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [email, nickname, password, router],
+  )
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center">
@@ -89,7 +100,7 @@ export default function RegisterPage() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
-          <form onSubmit={(e) => void handleSubmit(e)}>
+          <form onSubmit={handleSubmit}>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="email">邮箱</FieldLabel>
@@ -140,18 +151,8 @@ export default function RegisterPage() {
                   onChange={(e) => setNickname(e.target.value.slice(0, 15))}
                 />
               </Field>
-              <CaptchaInput
-                scene="register"
-                idPrefix="register-captcha"
-                refreshRef={captchaRefreshRef}
-                disabled={submitting}
-                onCaptchaChange={(id, answer) => {
-                  setCaptchaId(id)
-                  setCaptcha(answer)
-                }}
-              />
-              <Button type="submit" disabled={submitting} className="w-full">
-                {submitting ? <Spinner data-icon="inline-start" /> : null}
+              <Button type="submit" disabled={submitting || captchaOpen} className="w-full">
+                {submitting || captchaOpen ? <Spinner data-icon="inline-start" /> : null}
                 注册
               </Button>
             </FieldGroup>
@@ -164,6 +165,12 @@ export default function RegisterPage() {
           </p>
         </CardContent>
       </Card>
+      <CaptchaChallengeDialog
+        open={captchaOpen}
+        onOpenChange={setCaptchaOpen}
+        loadChallenge={loadChallenge}
+        onCompleted={onCaptchaCompleted}
+      />
     </div>
   )
 }

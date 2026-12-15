@@ -83,6 +83,7 @@ func TestRegisterRoutes_registersSwaggerAndClientScaffolds(t *testing.T) {
 	require.False(t, registered[PathAdminV1+"/themes/:id"][http.MethodDelete])
 	require.False(t, registered[PathAdminV1+"/themes/:id/activate"][http.MethodPost])
 	require.True(t, registered[PathAdminV1+"/auth/login"][http.MethodPost])
+	require.True(t, registered[PathAdminV1+"/auth/captcha"][http.MethodGet])
 	require.True(t, registered[PathAdminV1+"/auth/logout"][http.MethodPost])
 	require.True(t, registered[PathAdminV1+"/auth/profile"][http.MethodGet])
 	require.True(t, registered[PathAdminV1+"/categories"][http.MethodGet])

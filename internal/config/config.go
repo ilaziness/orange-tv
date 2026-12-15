@@ -402,6 +402,7 @@ func setDefaults(v *viper.Viper) {
 		"/swagger/*any",
 		"/api/client/v1/*", "/api/client/v2/*", "/api/open/v1/*",
 		"/api/admin/v1/auth/login",
+		"/api/admin/v1/auth/captcha",
 		"/robots.txt", "/sitemap*", "/sitemaps/*", "/llms.txt",
 	})
 

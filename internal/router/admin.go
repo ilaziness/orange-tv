@@ -6,8 +6,9 @@ import (
 )
 
 func registerAdminRoutes(engine *gin.Engine, h *Handlers) {
-	// login is always public
+	// login / captcha are always public
 	publicAuth := engine.Group(PathAdminV1 + "/auth")
+	publicAuth.GET("/captcha", h.AdminAuth.Captcha)
 	publicAuth.POST("/login", h.AdminAuth.Login)
 
 	v1 := engine.Group(PathAdminV1)

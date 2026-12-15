@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router'
 import { isValidEmail, sanitizeEmailInput } from '@orange-tv/shared'
 import { clientApi, errorMessage } from '@/lib/api'
@@ -12,21 +12,19 @@ import { Spinner } from '@/components/ui/spinner'
 import { AlertCircleIcon } from 'lucide-react'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePageSeo } from '@/hooks/usePageSeo'
-import { CaptchaInput } from '@/components/auth/CaptchaInput'
+import { CaptchaChallengeDialog } from '@/components/auth/CaptchaChallengeDialog'
 import { PasswordInput } from '@/components/shared'
 
 export function Component() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [captchaId, setCaptchaId] = useState('')
-  const [captcha, setCaptcha] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [captchaOpen, setCaptchaOpen] = useState(false)
   const navigate = useNavigate()
   const completeLogin = useAuthStore((s) => s.completeLogin)
   const token = useAuthStore((s) => s.token)
   const profile = useAuthStore((s) => s.profile)
-  const captchaRefreshRef = useRef<() => void>(() => {})
 
   usePageTitle('登录')
   usePageSeo({ title: '登录', path: '/login', noindex: true })
@@ -37,7 +35,7 @@ export function Component() {
     }
   }, [token, profile, navigate])
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     const em = email.trim()
@@ -46,26 +44,34 @@ export function Component() {
       setError('邮箱或密码格式不正确')
       return
     }
-    if (!captchaId || !captcha) {
-      setError('请输入验证码')
-      return
-    }
-    setSubmitting(true)
-    try {
-      const res = await clientApi.login(em, p, captchaId, captcha)
-      if (!res.data?.access_token || !res.data?.refresh_token || !res.data?.user) {
-        setError('登录响应异常，请重试')
-        return
-      }
-      completeLogin(res.data.access_token, res.data.refresh_token, res.data.user)
-      navigate('/', { replace: true })
-    } catch (err) {
-      setError(errorMessage(err))
-      captchaRefreshRef.current()
-    } finally {
-      setSubmitting(false)
-    }
+    setCaptchaOpen(true)
   }
+
+  const loadChallenge = useCallback(async () => {
+    const res = await clientApi.captcha('login')
+    if (!res.data?.id) throw new Error('验证码加载失败')
+    return res.data
+  }, [])
+
+  const onCaptchaCompleted = useCallback(
+    async (captchaId: string, captcha: string) => {
+      setSubmitting(true)
+      setError('')
+      try {
+        const res = await clientApi.login(email.trim(), password.trim(), captchaId, captcha)
+        if (!res.data?.access_token || !res.data?.refresh_token || !res.data?.user) {
+          throw new Error('登录响应异常，请重试')
+        }
+        completeLogin(res.data.access_token, res.data.refresh_token, res.data.user)
+        navigate('/', { replace: true })
+      } catch (err) {
+        setError(errorMessage(err))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [completeLogin, email, navigate, password],
+  )
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center">
@@ -107,18 +113,8 @@ export function Component() {
                   required
                 />
               </Field>
-              <CaptchaInput
-                scene="login"
-                idPrefix="login-captcha"
-                onCaptchaChange={(id, ans) => {
-                  setCaptchaId(id)
-                  setCaptcha(ans)
-                }}
-                refreshRef={captchaRefreshRef}
-                disabled={submitting}
-              />
-              <Button type="submit" disabled={submitting} className="w-full">
-                {submitting ? <Spinner data-icon="inline-start" /> : null}
+              <Button type="submit" disabled={submitting || captchaOpen} className="w-full">
+                {submitting || captchaOpen ? <Spinner data-icon="inline-start" /> : null}
                 登录
               </Button>
             </FieldGroup>
@@ -131,6 +127,12 @@ export function Component() {
           </p>
         </CardContent>
       </Card>
+      <CaptchaChallengeDialog
+        open={captchaOpen}
+        onOpenChange={setCaptchaOpen}
+        loadChallenge={loadChallenge}
+        onCompleted={onCaptchaCompleted}
+      />
     </div>
   )
 }

@@ -59,6 +59,9 @@ type BusinessHandlers struct {
 
 type authSvc struct{}
 
+func (s authSvc) GenerateCaptcha(ctx context.Context, scene string) (*admindto.CaptchaResponse, error) {
+	return &admindto.CaptchaResponse{}, nil
+}
 func (s authSvc) Login(ctx context.Context, req *admindto.LoginRequest, meta *adminsvc.LoginMeta) (*admindto.LoginResponse, error) {
 	return &admindto.LoginResponse{}, nil
 }

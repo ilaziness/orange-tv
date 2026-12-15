@@ -14,8 +14,8 @@ type RegisterRequest struct {
 	Nickname string `json:"nickname" binding:"omitempty,min=3,max=15"`
 	// 验证码 ID（必填，由 /auth/captcha 接口返回）
 	CaptchaID string `json:"captcha_id" binding:"required"`
-	// 验证码答案（必填）
-	Captcha string `json:"captcha" binding:"required,min=4,max=6"`
+	// 验证码答案（必填；行为验证码为 JSON 字符串，图像码为字符）
+	Captcha string `json:"captcha" binding:"required"`
 }
 
 // LoginRequest is the user login payload.
@@ -26,21 +26,35 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required,min=5,max=30"`
 	// 验证码 ID（必填，由 /auth/captcha 接口返回）
 	CaptchaID string `json:"captcha_id" binding:"required"`
-	// 验证码答案（必填）
-	Captcha string `json:"captcha" binding:"required,min=4,max=6"`
+	// 验证码答案（必填；行为验证码为 JSON 字符串，图像码为字符）
+	Captcha string `json:"captcha" binding:"required"`
 }
 
-// CaptchaRequest is the query payload for fetching a captcha image.
+// CaptchaRequest is the query payload for fetching a captcha challenge.
 type CaptchaRequest struct {
 	// 业务场景（login/register），用于隔离不同场景的验证码
 	Scene string `form:"scene" binding:"required,oneof=login register"`
 }
 
-// CaptchaResponse is the captcha image response.
+// CaptchaResponse is the captcha challenge response.
 type CaptchaResponse struct {
 	// 验证码 ID，提交登录/注册时需原样带回
 	ID string `json:"id"`
-	// 验证码图片，data URI 形式（data:image/png;base64,...），可直接作为 <img src>
+	// 验证码类型：image / click_text / click_shape / slide / drag / rotate
+	Type string `json:"type"`
+	// 主图 data URI；图像码时等同于旧字段 image
+	MasterImage string `json:"master_image"`
+	// 缩略图/拼图块/待旋转图 data URI；图像码可为空
+	ThumbImage string `json:"thumb_image,omitempty"`
+	// 拼图块展示起始 X（非答案）
+	ThumbX int `json:"thumb_x,omitempty"`
+	// 拼图块展示起始 Y（非答案）
+	ThumbY int `json:"thumb_y,omitempty"`
+	// 拼图块/缩略图宽度
+	ThumbWidth int `json:"thumb_width,omitempty"`
+	// 拼图块/缩略图高度
+	ThumbHeight int `json:"thumb_height,omitempty"`
+	// 兼容旧前端：主图别名
 	Image string `json:"image"`
 	// 有效期（秒）
 	ExpiresIn int `json:"expires_in"`

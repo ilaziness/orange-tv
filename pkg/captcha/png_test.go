@@ -12,7 +12,7 @@ import (
 
 // newTestCaptcha 创建用于测试的验证码实例（内置内存 store）。
 func newTestCaptcha(opts ...Option) Captcha {
-	return New(opts...)
+	return NewPNG(opts...)
 }
 
 func TestGenerateAndVerify(t *testing.T) {
@@ -24,8 +24,11 @@ func TestGenerateAndVerify(t *testing.T) {
 	if img.ID == "" {
 		t.Fatal("ID is empty")
 	}
-	if !strings.HasPrefix(img.Content, "data:image/png;base64,") {
-		t.Fatalf("Content is not a png data URI: %q", img.Content[:min(40, len(img.Content))])
+	if img.Type != TypeImage {
+		t.Fatalf("Type want %s, got %s", TypeImage, img.Type)
+	}
+	if !strings.HasPrefix(img.MasterImage, "data:image/png;base64,") {
+		t.Fatalf("MasterImage is not a png data URI: %q", img.MasterImage[:min(40, len(img.MasterImage))])
 	}
 	if img.ExpiresIn <= 0 {
 		t.Fatalf("ExpiresIn should be positive, got %d", img.ExpiresIn)
@@ -138,7 +141,7 @@ func TestVerifyOneTimeAfterFailure(t *testing.T) {
 
 // nil store 降级为内置内存 store，仍可正常工作。
 func TestNilStoreFallbackToMemory(t *testing.T) {
-	c := New() // 不传 store
+	c := NewPNG() // 不传 store
 	img, err := c.Generate(context.Background(), "login")
 	if err != nil {
 		t.Fatalf("Generate with nil store failed: %v", err)
@@ -154,12 +157,12 @@ func TestNilStoreFallbackToMemory(t *testing.T) {
 }
 
 func TestDefaultImageSize(t *testing.T) {
-	c := New()
+	c := NewPNG()
 	img, err := c.Generate(context.Background(), "login")
 	if err != nil {
 		t.Fatalf("Generate failed: %v", err)
 	}
-	raw := strings.TrimPrefix(img.Content, "data:image/png;base64,")
+	raw := strings.TrimPrefix(img.MasterImage, "data:image/png;base64,")
 	data, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
 		t.Fatalf("decode base64: %v", err)

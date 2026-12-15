@@ -53,6 +53,7 @@ func DefaultJWTSkipPaths() []string {
 		PathClientV2+"/*",
 		PathOpenV1+"/*", // 资源站开放 API（密钥自校验）
 		PathAdminV1+"/auth/login",
+		PathAdminV1+"/auth/captcha",
 		PathRobotsTxt,
 		"/sitemap*", // /sitemap.xml、/sitemap-1.xml 等
 		"/sitemaps/*",

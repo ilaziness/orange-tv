@@ -6,7 +6,7 @@ type AuthState = {
   token: string | null
   profile: AdminProfile | null
   loading: boolean
-  login: (username: string, password: string) => Promise<void>
+  login: (username: string, password: string, captchaId: string, captcha: string) => Promise<void>
   logout: () => Promise<void>
   loadProfile: () => Promise<void>
   updateProfile: (body: UpdateProfileRequest) => Promise<AdminProfile>
@@ -16,10 +16,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   token: getToken(),
   profile: null,
   loading: false,
-  async login(username, password) {
+  async login(username, password, captchaId, captcha) {
     set({ loading: true })
     try {
-      const res = await adminApi.login(username, password)
+      const res = await adminApi.login(username, password, captchaId, captcha)
       setToken(res.data.access_token)
       set({ token: res.data.access_token, profile: res.data.admin, loading: false })
     } catch (err) {

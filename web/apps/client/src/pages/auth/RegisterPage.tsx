@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router'
 import { isValidEmail, sanitizeEmailInput } from '@orange-tv/shared'
 import { clientApi, errorMessage } from '@/lib/api'
@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { AlertCircleIcon } from 'lucide-react'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePageSeo } from '@/hooks/usePageSeo'
-import { CaptchaInput } from '@/components/auth/CaptchaInput'
+import { CaptchaChallengeDialog } from '@/components/auth/CaptchaChallengeDialog'
 import { PasswordInput } from '@/components/shared'
 
 export function Component() {
@@ -20,13 +20,11 @@ export function Component() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [nickname, setNickname] = useState('')
-  const [captchaId, setCaptchaId] = useState('')
-  const [captcha, setCaptcha] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [captchaOpen, setCaptchaOpen] = useState(false)
   const navigate = useNavigate()
   const token = useAuthStore((s) => s.token)
-  const captchaRefreshRef = useRef<() => void>(() => {})
 
   usePageTitle('注册')
   usePageSeo({ title: '注册', path: '/register', noindex: true })
@@ -40,7 +38,7 @@ export function Component() {
     }
   }, [token, navigate])
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     const em = email.trim()
@@ -63,21 +61,36 @@ export function Component() {
       setError('昵称长度应为3-15位')
       return
     }
-    if (!captchaId || !captcha) {
-      setError('请输入验证码')
-      return
-    }
-    setSubmitting(true)
-    try {
-      await clientApi.register(em, p, captchaId, captcha, nick || undefined)
-      navigate('/login')
-    } catch (err) {
-      setError(errorMessage(err))
-      captchaRefreshRef.current()
-    } finally {
-      setSubmitting(false)
-    }
+    setCaptchaOpen(true)
   }
+
+  const loadChallenge = useCallback(async () => {
+    const res = await clientApi.captcha('register')
+    if (!res.data?.id) throw new Error('验证码加载失败')
+    return res.data
+  }, [])
+
+  const onCaptchaCompleted = useCallback(
+    async (captchaId: string, captcha: string) => {
+      setSubmitting(true)
+      setError('')
+      try {
+        await clientApi.register(
+          email.trim(),
+          password.trim(),
+          captchaId,
+          captcha,
+          nickname.trim() || undefined,
+        )
+        navigate('/login')
+      } catch (err) {
+        setError(errorMessage(err))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [email, navigate, nickname, password],
+  )
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center">
@@ -145,18 +158,8 @@ export function Component() {
                   onChange={(e) => setNickname(e.target.value)}
                 />
               </Field>
-              <CaptchaInput
-                scene="register"
-                idPrefix="register-captcha"
-                onCaptchaChange={(id, ans) => {
-                  setCaptchaId(id)
-                  setCaptcha(ans)
-                }}
-                refreshRef={captchaRefreshRef}
-                disabled={submitting}
-              />
-              <Button type="submit" disabled={submitting} className="w-full">
-                {submitting ? <Spinner data-icon="inline-start" /> : null}
+              <Button type="submit" disabled={submitting || captchaOpen} className="w-full">
+                {submitting || captchaOpen ? <Spinner data-icon="inline-start" /> : null}
                 注册
               </Button>
             </FieldGroup>
@@ -169,6 +172,12 @@ export function Component() {
           </p>
         </CardContent>
       </Card>
+      <CaptchaChallengeDialog
+        open={captchaOpen}
+        onOpenChange={setCaptchaOpen}
+        loadChallenge={loadChallenge}
+        onCompleted={onCaptchaCompleted}
+      />
     </div>
   )
 }

@@ -132,18 +132,25 @@ func NewUserService(
 
 // ===== C5: Auth =====
 
-// GenerateCaptcha 生成图像验证码，返回展示图片与标识。
+// GenerateCaptcha 生成验证码挑战，返回展示数据与标识。
 // scene 为业务场景（login/register），用于隔离不同场景的验证码。
 func (s *userService) GenerateCaptcha(ctx context.Context, scene string) (*clientdto.CaptchaResponse, error) {
-	img, err := s.captcha.Generate(ctx, scene)
+	ch, err := s.captcha.Generate(ctx, scene)
 	if err != nil {
 		s.log.Error("client user: generate captcha failed", zap.String("scene", scene), zap.Error(err))
 		return nil, errcode.Wrap(errcode.InternalError, err)
 	}
 	return &clientdto.CaptchaResponse{
-		ID:        img.ID,
-		Image:     img.Content,
-		ExpiresIn: img.ExpiresIn,
+		ID:          ch.ID,
+		Type:        ch.Type,
+		MasterImage: ch.MasterImage,
+		ThumbImage:  ch.ThumbImage,
+		ThumbX:      ch.ThumbX,
+		ThumbY:      ch.ThumbY,
+		ThumbWidth:  ch.ThumbWidth,
+		ThumbHeight: ch.ThumbHeight,
+		Image:       ch.MasterImage,
+		ExpiresIn:   ch.ExpiresIn,
 	}, nil
 }
 

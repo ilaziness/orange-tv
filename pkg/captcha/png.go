@@ -37,7 +37,7 @@ const defaultShowLineOptions = base64Captcha.OptionShowHollowLine
 // Fonts 留空会混入 3Dumb 等过宽装饰体，4 字更容易画出画布。
 var defaultFonts = []string{"chromohv.ttf"}
 
-// Options 默认实现的配置项。
+// Options PNG 图像验证码配置项。
 type Options struct {
 	// Store 验证码存储。为 nil 时使用 base64Captcha 内置内存 store，
 	// 保证应用未配置外部 Cache 时验证码仍可用。
@@ -60,7 +60,7 @@ type Options struct {
 	ExpireTTL time.Duration
 }
 
-// Option 配置函数。
+// Option PNG 配置函数。
 type Option func(*Options)
 
 // WithStore 设置外部存储（如基于 pkg/cache 的 Redis/内存共享存储）。
@@ -117,7 +117,7 @@ func applyOptions(opts []Option) *Options {
 	return o
 }
 
-// pngCaptcha 基于 base64Captcha 的默认图像验证码实现。
+// pngCaptcha 基于 base64Captcha 的图像字符验证码实现。
 //
 // 底层渲染委托给 base64Captcha.DriverString，本结构仅做接口适配与错误归一化。
 type pngCaptcha struct {
@@ -125,12 +125,12 @@ type pngCaptcha struct {
 	expireTTL time.Duration
 }
 
-// New 创建默认图像验证码实现。
+// NewPNG 创建图像字符验证码实现。
 //
 // opts.Store 为 nil 时使用 base64Captcha 内置内存 store（NewMemoryStore），
 // 保证应用未配置外部 Cache 时验证码仍可用；传入外部 store（如基于
 // pkg/cache 的共享存储）则用于多实例部署下的验证码共享。
-func New(opts ...Option) Captcha {
+func NewPNG(opts ...Option) Captcha {
 	o := applyOptions(opts)
 	store := o.Store
 	if store == nil {
@@ -154,21 +154,27 @@ func New(opts ...Option) Captcha {
 	}
 }
 
+// New 等价于 NewPNG，保留兼容旧调用；业务侧建议显式使用 NewPNG / NewGo。
+func New(opts ...Option) Captcha {
+	return NewPNG(opts...)
+}
+
 // Generate 生成并存储一个验证码，返回展示图片与标识。
 //
 // 注意：scene 参数当前不参与存储 key 的构造。base64Captcha 使用全局
 // 唯一的随机 id（RandomId）作为存储键，本身已保证不同场景、不同请求的
 // 验证码互不冲突。保留 scene 参数是为了接口约定的稳定性，便于未来
 // 扩展实现（如按场景差异化配置字符集、长度或限流）时无需改动调用方。
-func (p *pngCaptcha) Generate(_ context.Context, _ string) (*Image, error) {
+func (p *pngCaptcha) Generate(_ context.Context, _ string) (*Challenge, error) {
 	id, b64s, _, err := p.captcha.Generate()
 	if err != nil {
 		return nil, fmt.Errorf("captcha: generate: %w", err)
 	}
-	return &Image{
-		ID:        id,
-		Content:   b64s,
-		ExpiresIn: int(p.expireTTL.Seconds()),
+	return &Challenge{
+		ID:          id,
+		Type:        TypeImage,
+		MasterImage: b64s,
+		ExpiresIn:   int(p.expireTTL.Seconds()),
 	}, nil
 }
 

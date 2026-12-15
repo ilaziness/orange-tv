@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ilaziness/orange-tv/internal/audit"
 	"github.com/ilaziness/orange-tv/internal/collect"
@@ -65,7 +66,18 @@ func (a *App) wireHTTP() error {
 
 	recorder := audit.NewRecorder(logRepo, a.log)
 
-	authSvc := adminsvc.NewAuthService(adminRepo, a.jwtMgr, a.cfg, recorder, a.log)
+	// 验证码服务：登录/注册默认行为验证码（NewGo）；切换图像码时改为 captcha.NewPNG(...)。
+	// 配置了 Cache 时共享存储；未配置时 NewGo 内部降级为进程内 TTL store。
+	var captchaOpts []captcha.GoOption
+	if a.cfg.Cache.Enabled && a.pkgCache != nil {
+		captchaOpts = append(captchaOpts, captcha.WithGoCache(a.pkgCache))
+	}
+	captchaSvc, err := captcha.NewGo(captchaOpts...)
+	if err != nil {
+		return fmt.Errorf("wire http: captcha: %w", err)
+	}
+
+	authSvc := adminsvc.NewAuthService(adminRepo, a.jwtMgr, a.cfg, recorder, captchaSvc, a.log)
 	adminCategorySvc := adminsvc.NewCategoryService(categoryRepo, a.cache, a.log)
 	adminMetaSvc := adminsvc.NewMetadataService(metaRepo, a.log)
 	adminPlaySvc := adminsvc.NewPlayService(playRepo, videoRepo, a.log)
@@ -92,15 +104,6 @@ func (a *App) wireHTTP() error {
 	clientVideoSvc := clientsvc.NewVideoService(videoRepo, metaRepo, playRepo, a.cache, a.log)
 	clientLiveSvc := clientsvc.NewLiveTVService(liveTVRepo, a.cache, a.log)
 	clientLiveProxySvc := clientsvc.NewLiveTVProxyService(clientLiveSvc, a.log)
-
-	// 验证码服务：配置了 Cache 时使用外部共享存储（Redis/内存），
-	// 未配置时 New 内部自动降级为 base64Captcha 内置内存 store，
-	// 保证应用未配置 Cache 时验证码仍可用。TTL 走 pkg/captcha 默认值。
-	var captchaOpts []captcha.Option
-	if a.cfg.Cache.Enabled {
-		captchaOpts = append(captchaOpts, captcha.WithCacheStore(a.pkgCache, 0))
-	}
-	captchaSvc := captcha.New(captchaOpts...)
 
 	liveHTTP := service.NewLiveHTTPClient()
 	adminUserLiveSvc := adminsvc.NewLiveService(liveRepo, sharedSettingsSvc, a.locker, liveHTTP, a.log)

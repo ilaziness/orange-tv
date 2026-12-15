@@ -15,6 +15,7 @@ import (
 	errcode "github.com/ilaziness/orange-tv/internal/errcode"
 	"github.com/ilaziness/orange-tv/internal/model"
 	"github.com/ilaziness/orange-tv/internal/repository"
+	"github.com/ilaziness/orange-tv/pkg/captcha"
 	"go.uber.org/zap"
 )
 
@@ -26,6 +27,7 @@ type LoginMeta struct {
 
 // AuthService handles admin authentication.
 type AuthService interface {
+	GenerateCaptcha(ctx context.Context, scene string) (*dto.CaptchaResponse, error)
 	Login(ctx context.Context, req *dto.LoginRequest, meta *LoginMeta) (*dto.LoginResponse, error)
 	Profile(ctx context.Context, adminID uint32) (*dto.Profile, error)
 	// EnsureSuperAdmin loads admin+group and validates super_admin access for each request.
@@ -39,11 +41,12 @@ type authService struct {
 	jwtMgr    *auth.JWTManager
 	accessTTL int
 	audit     *audit.Recorder
+	captcha   captcha.Captcha
 	log       *zap.Logger
 }
 
 // NewAuthService creates an AuthService.
-func NewAuthService(adminRepo repository.AdminRepository, jwtMgr *auth.JWTManager, cfg *config.Config, recorder *audit.Recorder, log *zap.Logger) AuthService {
+func NewAuthService(adminRepo repository.AdminRepository, jwtMgr *auth.JWTManager, cfg *config.Config, recorder *audit.Recorder, captchaSvc captcha.Captcha, log *zap.Logger) AuthService {
 	ttl := 7200
 	if cfg != nil && cfg.JWT.AccessTokenTTL > 0 {
 		ttl = cfg.JWT.AccessTokenTTL
@@ -51,7 +54,35 @@ func NewAuthService(adminRepo repository.AdminRepository, jwtMgr *auth.JWTManage
 	if log == nil {
 		log = zap.NewNop()
 	}
-	return &authService{adminRepo: adminRepo, jwtMgr: jwtMgr, accessTTL: ttl, audit: recorder, log: log}
+	return &authService{adminRepo: adminRepo, jwtMgr: jwtMgr, accessTTL: ttl, audit: recorder, captcha: captchaSvc, log: log}
+}
+
+// GenerateCaptcha 生成验证码挑战。
+func (s *authService) GenerateCaptcha(ctx context.Context, scene string) (*dto.CaptchaResponse, error) {
+	ch, err := s.captcha.Generate(ctx, scene)
+	if err != nil {
+		s.log.Error("admin auth: generate captcha failed", zap.String("scene", scene), zap.Error(err))
+		return nil, errcode.Wrap(errcode.InternalError, err)
+	}
+	return &dto.CaptchaResponse{
+		ID:          ch.ID,
+		Type:        ch.Type,
+		MasterImage: ch.MasterImage,
+		ThumbImage:  ch.ThumbImage,
+		ThumbX:      ch.ThumbX,
+		ThumbY:      ch.ThumbY,
+		ThumbWidth:  ch.ThumbWidth,
+		ThumbHeight: ch.ThumbHeight,
+		Image:       ch.MasterImage,
+		ExpiresIn:   ch.ExpiresIn,
+	}, nil
+}
+
+func (s *authService) verifyCaptcha(ctx context.Context, id, answer string) error {
+	if err := s.captcha.Verify(ctx, id, answer); err != nil {
+		return errcode.CaptchaInvalid
+	}
+	return nil
 }
 
 func (s *authService) Login(ctx context.Context, req *dto.LoginRequest, meta *LoginMeta) (*dto.LoginResponse, error) {
@@ -70,6 +101,10 @@ func (s *authService) Login(ctx context.Context, req *dto.LoginRequest, meta *Lo
 		}
 	}
 
+	if err := s.verifyCaptcha(ctx, req.CaptchaID, req.Captcha); err != nil {
+		return nil, err
+	}
+
 	if s.jwtMgr == nil {
 		return nil, errcode.WithMessage(errcode.ServiceUnavailable, "JWT 未配置")
 	}
@@ -81,7 +116,7 @@ func (s *authService) Login(ctx context.Context, req *dto.LoginRequest, meta *Lo
 	}
 	if admin == nil {
 		recordFail(0, username)
-		return nil, errcode.InvalidCredentials
+		return nil, errcode.WithMessage(errcode.InvalidCredentials, "用户名或密码错误")
 	}
 	if admin.Status != constant.StatusEnabled {
 		recordFail(admin.ID, username)
@@ -89,7 +124,7 @@ func (s *authService) Login(ctx context.Context, req *dto.LoginRequest, meta *Lo
 	}
 	if pwdErr := crypto.CheckPassword(req.Password, admin.Password); pwdErr != nil {
 		recordFail(admin.ID, username)
-		return nil, errcode.InvalidCredentials
+		return nil, errcode.WithMessage(errcode.InvalidCredentials, "用户名或密码错误")
 	}
 
 	group, err := s.adminRepo.GetGroupByID(ctx, admin.GroupID)
@@ -163,7 +198,7 @@ func (s *authService) ChangePassword(ctx context.Context, adminID uint32, req *d
 		return err
 	}
 	if pwdErr := crypto.CheckPassword(req.OldPassword, admin.Password); pwdErr != nil {
-		return errcode.InvalidCredentials
+		return errcode.WithMessage(errcode.InvalidCredentials, "旧密码错误")
 	}
 	if req.OldPassword == req.NewPassword {
 		return errcode.WithMessage(errcode.ParamError, "新密码不能与旧密码相同")

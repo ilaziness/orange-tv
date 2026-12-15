@@ -22,7 +22,7 @@ func TestCacheStoreAdapter(t *testing.T) {
 	defer mem.Close()
 
 	store := NewCacheStore(mem, time.Minute)
-	c := New(WithStore(store))
+	c := NewPNG(WithStore(store))
 	img, err := c.Generate(context.Background(), "login")
 	if err != nil {
 		t.Fatalf("Generate failed: %v", err)
@@ -57,7 +57,7 @@ func TestWithCacheStore(t *testing.T) {
 	defer mem.Close()
 
 	// ttl=0 走默认有效期
-	c := New(WithCacheStore(mem, 0))
+	c := NewPNG(WithCacheStore(mem, 0))
 	img, err := c.Generate(context.Background(), "login")
 	if err != nil {
 		t.Fatalf("Generate failed: %v", err)

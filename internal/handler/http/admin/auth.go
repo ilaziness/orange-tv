@@ -20,9 +20,30 @@ func NewAuthHandler(svc adminsvc.AuthService) *AuthHandler {
 	return &AuthHandler{svc: svc}
 }
 
+// Captcha handles GET /api/admin/v1/auth/captcha.
+// @Summary 获取登录验证码
+// @Description 生成行为验证码挑战；登录时将 ID 与答案一并提交，无独立校验接口
+// @Tags 管理端｜管理员认证
+// @Produce json
+// @Param scene query string true "业务场景" Enums(login)
+// @Success 200 {object} response.Response{data=admindto.CaptchaResponse}
+// @Router /api/admin/v1/auth/captcha [get]
+func (h *AuthHandler) Captcha(c *gin.Context) {
+	var req admindto.CaptchaRequest
+	if !httphandler.BindQuery(c, &req) {
+		return
+	}
+	resp, err := h.svc.GenerateCaptcha(c.Request.Context(), req.Scene)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.Success(c, resp)
+}
+
 // Login handles POST /api/admin/v1/auth/login.
 // @Summary 管理员登录
-// @Description 管理员账号密码登录，返回 JWT
+// @Description 管理员账号密码登录（需携带验证码），返回 JWT
 // @Tags 管理端｜管理员认证
 // @Accept json
 // @Produce json

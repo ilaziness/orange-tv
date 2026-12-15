@@ -25,6 +25,7 @@ import {
   type BatchUpdateExecuteResult,
   type BatchUpdatePreviewResult,
   type AdminLoginLogItem,
+  type CaptchaResult,
   type LoginResult,
   type UserLoginLogItem,
   type NamedItem,
@@ -106,8 +107,15 @@ export async function downloadBackup(native = false): Promise<Response> {
 }
 
 export const adminApi = {
-  login: (username: string, password: string) =>
-    apiPost<LoginResult>(ADMIN_API_BASE, '/auth/login', { username, password }),
+  captcha: (scene: 'login' = 'login') =>
+    apiGet<CaptchaResult>(ADMIN_API_BASE, '/auth/captcha', { query: { scene } }),
+  login: (username: string, password: string, captchaId: string, captcha: string) =>
+    apiPost<LoginResult>(ADMIN_API_BASE, '/auth/login', {
+      username,
+      password,
+      captcha_id: captchaId,
+      captcha,
+    }),
   logout: () => withAuth((token) => apiPost(ADMIN_API_BASE, '/auth/logout', null, { token })),
   profile: () =>
     withAuth((token) => apiGet<AdminProfile>(ADMIN_API_BASE, '/auth/profile', { token })),

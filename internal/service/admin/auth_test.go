@@ -13,8 +13,18 @@ import (
 	errcode "github.com/ilaziness/orange-tv/internal/errcode"
 	"github.com/ilaziness/orange-tv/internal/model"
 	"github.com/ilaziness/orange-tv/internal/repository"
+	"github.com/ilaziness/orange-tv/pkg/captcha"
 	"github.com/stretchr/testify/require"
 )
+
+// stubCaptcha 测试用：校验恒成功。
+type stubCaptcha struct{}
+
+func (stubCaptcha) Generate(ctx context.Context, scene string) (*captcha.Challenge, error) {
+	return &captcha.Challenge{ID: "stub", Type: captcha.TypeImage, MasterImage: "data:image/png;base64,xx", ExpiresIn: 300}, nil
+}
+
+func (stubCaptcha) Verify(ctx context.Context, id, answer string) error { return nil }
 
 type fakeAdminRepo struct {
 	admins map[uint32]*model.Admins
@@ -153,9 +163,9 @@ func TestAuthService_LoginSuccess(t *testing.T) {
 		},
 	}
 	jwtMgr := auth.NewJWTManager("test-secret-key", 3600, 86400)
-	svc := NewAuthService(repo, jwtMgr, &config.Config{JWT: config.JWTConfig{AccessTokenTTL: 3600}}, nil, nil)
+	svc := NewAuthService(repo, jwtMgr, &config.Config{JWT: config.JWTConfig{AccessTokenTTL: 3600}}, nil, stubCaptcha{}, nil)
 
-	resp, err := svc.Login(context.Background(), &dto.LoginRequest{Username: "admin", Password: "secret12"}, nil)
+	resp, err := svc.Login(context.Background(), &dto.LoginRequest{Username: "admin", Password: "secret12", CaptchaID: "stub", Captcha: "ok"}, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.AccessToken)
 	require.Equal(t, constant.RoleSuperAdmin, resp.Admin.Role)
@@ -173,9 +183,9 @@ func TestAuthService_LoginRejectsWrongPassword(t *testing.T) {
 		},
 	}
 	jwtMgr := auth.NewJWTManager("test-secret-key", 3600, 86400)
-	svc := NewAuthService(repo, jwtMgr, &config.Config{JWT: config.JWTConfig{AccessTokenTTL: 3600}}, nil, nil)
+	svc := NewAuthService(repo, jwtMgr, &config.Config{JWT: config.JWTConfig{AccessTokenTTL: 3600}}, nil, stubCaptcha{}, nil)
 
-	_, err = svc.Login(context.Background(), &dto.LoginRequest{Username: "admin", Password: "bad-pass"}, nil)
+	_, err = svc.Login(context.Background(), &dto.LoginRequest{Username: "admin", Password: "bad-pass", CaptchaID: "stub", Captcha: "ok"}, nil)
 	require.Error(t, err)
 	code, ok := errcode.As(err)
 	require.True(t, ok)
@@ -191,7 +201,7 @@ func TestAuthService_EnsureSuperAdminRejectsDisabled(t *testing.T) {
 			1: {ID: 1, Name: constant.RoleSuperAdmin},
 		},
 	}
-	svc := NewAuthService(repo, nil, nil, nil, nil)
+	svc := NewAuthService(repo, nil, nil, nil, stubCaptcha{}, nil)
 	_, _, err := svc.EnsureSuperAdmin(context.Background(), 1)
 	require.Error(t, err)
 	code, ok := errcode.As(err)

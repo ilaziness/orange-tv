@@ -90,8 +90,8 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 }
 
 // Captcha
-// @Summary 获取图像验证码
-// @Description 生成图像验证码，返回 base64 图片与验证码 ID；登录/注册时需将 ID 与答案一并提交
+// @Summary 获取验证码
+// @Description 生成验证码挑战（行为验证码）；登录/注册时将 ID 与答案一并提交，无独立校验接口
 // @Tags 用户端｜用户中心
 // @Produce json
 // @Param scene query string true "业务场景" Enums(login,register)

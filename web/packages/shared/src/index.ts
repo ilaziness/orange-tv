@@ -1070,10 +1070,53 @@ export type RefreshTokenResult = {
   refresh_expires_in: number
 }
 
+/** 验证码类型：图像码或行为码 */
+export type CaptchaType =
+  | 'image'
+  | 'click_text'
+  | 'click_shape'
+  | 'slide'
+  | 'drag'
+  | 'rotate'
+
 export type CaptchaResult = {
   id: string
+  type: CaptchaType
+  master_image: string
+  thumb_image?: string
+  thumb_x?: number
+  thumb_y?: number
+  thumb_width?: number
+  thumb_height?: number
+  /** 兼容旧字段：等同 master_image */
   image: string
   expires_in: number
+}
+
+export type CaptchaPoint = { x: number; y: number }
+
+/** 行为验证码原始交互结果（可能含移动端浮点） */
+export type CaptchaRawAnswer =
+  | { kind: 'click'; dots: CaptchaPoint[] }
+  | { kind: 'point'; x: number; y: number }
+  | { kind: 'rotate'; angle: number }
+  | { kind: 'image'; text: string }
+
+/** 将坐标/角度格式化为整数后再序列化，避免移动端超长小数。 */
+export function formatCaptchaAnswer(raw: CaptchaRawAnswer): string {
+  const round = (n: number) => Math.round(Number(n) || 0)
+  switch (raw.kind) {
+    case 'click':
+      return JSON.stringify({
+        dots: raw.dots.map((d) => ({ x: round(d.x), y: round(d.y) })),
+      })
+    case 'point':
+      return JSON.stringify({ x: round(raw.x), y: round(raw.y) })
+    case 'rotate':
+      return JSON.stringify({ angle: round(raw.angle) })
+    case 'image':
+      return raw.text.trim()
+  }
 }
 
 export type FavoriteItem = {
