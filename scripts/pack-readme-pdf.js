@@ -143,33 +143,24 @@ ${bodyHTML}
 fs.writeFileSync(htmlPath, html, 'utf8')
 
 const fileURL = pathToFileURL(htmlPath)
+// --no-sandbox: required on GitHub Actions / locked-down Linux (no usable Chrome sandbox).
+// --disable-dev-shm-usage: avoid /dev/shm size limits in containers.
+const chromeArgs = [
+  '--disable-gpu',
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+  '--no-pdf-header-footer',
+  `--print-to-pdf=${pdfPath}`,
+  fileURL,
+]
 try {
   // Do not use shell:true — Windows paths with spaces (Program Files) would break.
-  run(
-    browser,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-pdf-header-footer',
-      `--print-to-pdf=${pdfPath}`,
-      fileURL,
-    ],
-    { shell: false },
-  )
+  run(browser, ['--headless=new', ...chromeArgs], { shell: false })
 } catch (err) {
   // Older Chromium may not support --headless=new
   try {
-    run(
-      browser,
-      [
-        '--headless',
-        '--disable-gpu',
-        '--no-pdf-header-footer',
-        `--print-to-pdf=${pdfPath}`,
-        fileURL,
-      ],
-      { shell: false },
-    )
+    run(browser, ['--headless', ...chromeArgs], { shell: false })
   } catch (err2) {
     cleanupTemp()
     console.error(err2.message || err2)
