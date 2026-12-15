@@ -68,6 +68,12 @@ API 前缀：
 
 robots/sitemap/llms 仍由 Go 后端提供；Next / nginx 只反代，不实现业务。
 
+### discover favicon
+
+- Next.js App Router 约定：`apps/discover/app/favicon.ico` 会自动作为站点 `/favicon.ico` 提供，并写入页面 metadata；浏览器标签页、书签、部分爬虫/预览也会默认请求该路径。
+- **禁止删除** `app/favicon.ico`。换品牌图标时用产品 logo **原地替换**该文件（导出 `.ico`，建议含 16/32/48），不要改成只依赖 `public/favicon.svg`、或删掉 ico 再改用 `app/icon.svg` 等替代方案。
+- `public/favicon.svg`、`public/apple-touch-icon.png` 可与 client 对齐保留，但不能替代 `app/favicon.ico` 对 `/favicon.ico` 的兜底。
+
 ## npm run 命令说明
 
 所有命令在 `web/` 目录下执行。
