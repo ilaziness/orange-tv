@@ -172,6 +172,8 @@ swagger-clean:
 ##        前端构建产物（client、admin、discover standalone）、配置、迁移脚本、Docker 部署文件一并打包。
 ##        正式发布版本以本目标的 VERSION 为准：会永久写入 web 各 package.json（失败不回滚），
 ##        再构建前端；仅执行 npm run build / npm run build:admin 不会同步该版本号。
+##        组装完成后由 scripts/pack-readme-pdf.js 将 README.md 导出为 README.pdf（需本机 Chrome/Edge），
+##        最终发布目录只保留 README.pdf，不包含 Markdown 源文件。
 pack:
 	@echo "==> [1/5] Cleaning pack directory $(PACK_DIR)..."
 	@rm -rf $(PACK_DIR)
@@ -209,6 +211,9 @@ pack:
 	@cp $(PACK_DIR_TEMPLATE)/README.md           $(PACK_DIR)/README.md
 	@cp $(PACK_DIR_TEMPLATE)/ad_qq.png           $(PACK_DIR)/ad_qq.png
 	@chmod +x $(PACK_DIR)/docker-entrypoint.sh $(PACK_DIR)/discover-entrypoint.sh $(PACK_DIR)/discover-start.sh
+	@echo "==> Generating README.pdf..."
+	@node scripts/pack-readme-pdf.js "$(PACK_DIR)"
+	@rm -f $(PACK_DIR)/README.md
 	@echo ""
 	@echo "================================================"
 	@echo "  Pack complete: $(PACK_DIR)"
@@ -269,6 +274,6 @@ help:
 	@echo "  clean-all          Clean all artifacts including Docker"
 	@echo "  swagger            Generate Swagger documentation"
 	@echo "  swagger-clean      Clean generated Swagger documentation"
-	@echo "  pack               Build release (sync VERSION into web package.json permanently, then build FE+BE)"
+	@echo "  pack               Build release (sync VERSION into web package.json permanently, then build FE+BE; also exports README.pdf)"
 	@echo "  pack-clean         Clean the pack release directory"
 	@echo "  help               Show this help message"

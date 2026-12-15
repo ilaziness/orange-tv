@@ -31,8 +31,19 @@ jobs:
           cd web
           npm ci
 
+      - name: Install CJK fonts for README.pdf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+
+      - name: Setup Chrome for README.pdf
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
+
       - name: Pack release directory
         run: make pack VERSION="${GITHUB_REF_NAME}"
+        env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
 
       - name: Archive tar.gz
         run: |
@@ -52,7 +63,7 @@ jobs:
           - orange-tv-${GITHUB_REF_NAME}.tar.gz：推荐用于 Linux / macOS
           - orange-tv-${GITHUB_REF_NAME}.zip：推荐用于 Windows
 
-          解压后请查看包内 README.md 了解部署方式。
+          解压后请查看包内 README.pdf 了解部署方式。
           EOF
 
       - name: Create draft release

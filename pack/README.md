@@ -30,7 +30,7 @@
 ├── discover-start.sh          # 裸机启动 Discover（Linux / macOS）
 ├── discover-start.cmd         # 裸机启动 Discover（Windows）
 ├── ad_qq.png                  # 技术支持 QQ 二维码
-└── README.md
+└── README.pdf                 # 发布说明
 ```
 
 ## 改前端的后端地址
@@ -150,10 +150,6 @@ orange-tv.exe admin create --username admin --password your_password --email adm
 | 80   | 用户端 |
 | 81   | 管理端 |
 | 8080 | 后端，不用对外开放 |
-
-## 源码
-
-[github.com/ilaziness/orange-tv](https://github.com/ilaziness/orange-tv)
 
 ## Discover（可选，便于搜索引擎收录）
 

@@ -168,7 +168,7 @@ build/1.0.0/
 ├── discover-start.sh
 ├── discover-start.cmd
 ├── ad_qq.png                  # 技术支持 QQ 二维码
-└── README.md
+└── README.pdf                 # 发布说明
 ```
 
 ### 前端 API 地址（可选）
@@ -201,7 +201,7 @@ window.__ORANGE_TV_CONFIG__ = {
 docker compose --profile discover up -d --build
 ```
 
-打开 `http://<host>:82`。裸机步骤见发布包 `README.md` 文末。
+打开 `http://<host>:82`。裸机步骤见发布包 `README.pdf` 文末。
 
 ### 3. 启动
 
